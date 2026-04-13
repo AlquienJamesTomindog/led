@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Device Control Terminal</title>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;900&family=Space+Mono:wght@400;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:           #07000f;
+      --bg-panel:     #0e0520;
+      --bg-cell:      #130828;
+      --violet:       #a855f7;
+      --violet-dim:   #6b21a8;
+      --magenta:      #f72585;
+      --cyan:         #22d3ee;
+      --red:          #f87171;
+      --text:         #ede0ff;
+      --text-dim:     rgba(180,140,240,0.45);
+      --border:       rgba(168,85,247,0.2);
+      --border-hot:   rgba(168,85,247,0.6);
+      --font-hd:      'Orbitron', sans-serif;
+      --font-term:    'Space Mono', monospace;
+      --font-ui:      'Inter', sans-serif;
+      --radius:       14px;
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      overflow-x: hidden;
+    }
+
+    body::before {
+      content: '';
+      position: fixed; inset: 0; z-index: 0;
+      background-image:
+        linear-gradient(rgba(168,85,247,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(168,85,247,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+    body::after {
+      content: '';
+      position: fixed; inset: 0; z-index: 0;
+      background:
+        radial-gradient(ellipse 70% 55% at 15% 10%, rgba(168,85,247,0.08) 0%, transparent 60%),
+        radial-gradient(ellipse 55% 50% at 85% 90%, rgba(247,37,133,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 60% at 50% 50%, transparent 40%, rgba(7,0,15,0.8) 100%);
+      pointer-events: none;
+    }
+
+    .terminal {
+      position: relative; z-index: 1;
+      min-height: 100vh;
+      display: flex; flex-direction: column; align-items: center;
+      padding: 20px 16px 52px;
+      max-width: 1100px; margin: 0 auto;
+    }
+
+    /* TOPBAR */
+    .topbar {
+      width: 100%;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 20px;
+      background: rgba(14,5,32,0.85);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      margin-bottom: 22px;
+      backdrop-filter: blur(16px);
+      animation: fadeIn 0.5s ease both;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 13px; }
+
+    .hex-icon {
+      width: 38px; height: 38px;
+      background: linear-gradient(135deg, var(--violet), var(--magenta));
+      clip-path: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+      display: flex; align-items: center; justify-content: center;
+      animation: hexPulse 3s ease-in-out infinite;
+    }
+    .hex-icon svg { fill: #fff; width: 18px; height: 18px; }
+    @keyframes hexPulse {
+      0%,100% { filter: brightness(1); }
+      50%      { filter: brightness(1.2) drop-shadow(0 0 10px rgba(168,85,247,0.7)); }
+    }
+
+    .brand {
+      font-family: var(--font-hd);
+      font-size: 15px; font-weight: 700; letter-spacing: 3px;
+      background: linear-gradient(135deg, var(--violet), var(--magenta));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+      text-transform: uppercase;
+    }
+    .brand-sub {
+      font-family: var(--font-term);
+      font-size: 8px; letter-spacing: 2px; color: var(--text-dim); margin-top: 2px;
+    }
+
+    .topbar-right { display: flex; align-items: center; gap: 12px; }
+    .live-badge {
+      display: flex; align-items: center; gap: 6px;
+      padding: 5px 13px; border: 1px solid rgba(247,37,133,0.35);
+      border-radius: 30px; background: rgba(247,37,133,0.07);
+      font-family: var(--font-term); font-size: 9px; letter-spacing: 1.5px; color: var(--magenta);
+    }
+    .live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--magenta); animation: blink 1.2s step-end infinite; }
+    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0} }
+    .clock { font-family: var(--font-term); font-size: 13px; letter-spacing: 2px; color: var(--violet); }
+
+    /* HEADER */
+    header { width: 100%; margin-bottom: 22px; animation: slideRight 0.6s ease 0.1s both; }
+    .cmd-prefix { font-family: var(--font-term); font-size: 10px; letter-spacing: 2px; color: var(--text-dim); margin-bottom: 7px; }
+    h1 {
+      font-family: var(--font-hd); font-size: clamp(20px, 4.5vw, 32px); font-weight: 900;
+      letter-spacing: 4px; text-transform: uppercase;
+      background: linear-gradient(135deg, #fff 0%, var(--violet) 50%, var(--magenta) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+      line-height: 1.2;
+    }
+    h1 em {
+      font-style: normal; font-size: 0.52em; letter-spacing: 5px; display: block; margin-top: 5px;
+      background: linear-gradient(90deg, var(--text-dim), transparent);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+
+    /* MAIN TWO-COLUMN LAYOUT */
+    .main-layout {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 15px;
+      animation: fadeIn 0.7s ease 0.25s both;
+    }
+    @media (min-width: 700px) {
+      .main-layout {
+        grid-template-columns: 1fr 1fr;
+        align-items: start;
+      }
+    }
+
+    /* LEFT COLUMN — controls */
+    .col-left {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    /* RIGHT COLUMN — tables */
+    .col-right {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+
+    /* PANEL */
+    .panel {
+      background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 22px 22px 20px;
+      position: relative; overflow: hidden; transition: border-color 0.3s, box-shadow 0.3s;
+    }
+    .panel::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, transparent 5%, var(--violet) 40%, var(--magenta) 70%, transparent 95%);
+      opacity: 0.7;
+    }
+    .panel:hover { border-color: var(--border-hot); box-shadow: 0 0 30px rgba(168,85,247,0.08); }
+
+    .panel-tag {
+      font-family: var(--font-term); font-size: 8.5px; letter-spacing: 3px;
+      color: var(--text-dim); text-transform: uppercase; margin-bottom: 18px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .panel-tag::before {
+      content: ''; display: inline-block; width: 16px; height: 2px;
+      background: linear-gradient(90deg, var(--violet), var(--magenta)); border-radius: 1px;
+    }
+
+    /* LED STATUS */
+    .status-layout { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+    .reticle {
+      flex-shrink: 0; width: 90px; height: 90px;
+      position: relative; display: flex; align-items: center; justify-content: center;
+    }
+    .reticle-ring { position: absolute; border-radius: 50%; border: 1px solid var(--violet-dim, #6b21a8); transition: all 0.5s ease; }
+    .ring1 { width: 100%; height: 100%; animation: reticleSpin 12s linear infinite; }
+    .ring2 { width: 68%; height: 68%; animation: reticleSpin 7s linear infinite reverse; opacity: 0.5; }
+    .ring1::before, .ring1::after, .ring2::before, .ring2::after { content: ''; position: absolute; background: #6b21a8; }
+    .ring1::before { width: 8px; height: 1px; top: 50%; left: 0; transform: translateY(-50%); }
+    .ring1::after  { width: 8px; height: 1px; top: 50%; right: 0; transform: translateY(-50%); }
+    .ring2::before { width: 1px; height: 8px; top: 0; left: 50%; transform: translateX(-50%); }
+    .ring2::after  { width: 1px; height: 8px; bottom: 0; left: 50%; transform: translateX(-50%); }
+
+    .reticle-core {
+      width: 30px; height: 30px; border-radius: 50%;
+      background: rgba(168,85,247,0.12); border: 2px solid #6b21a8;
+      display: flex; align-items: center; justify-content: center;
+      transition: all 0.4s ease; position: relative; z-index: 1;
+    }
+    .reticle-core::after { content: ''; width: 10px; height: 10px; border-radius: 50%; background: #6b21a8; transition: all 0.4s ease; }
+    #reticle.on .reticle-ring { border-color: var(--magenta); }
+    #reticle.on .reticle-core { background: rgba(247,37,133,0.2); border-color: var(--magenta); box-shadow: 0 0 24px rgba(247,37,133,0.6); }
+    #reticle.on .reticle-core::after { background: var(--magenta); box-shadow: 0 0 12px var(--magenta); }
+
+    .status-text { flex: 1; min-width: 100px; }
+    .status-label { font-family: var(--font-term); font-size: 8px; letter-spacing: 3px; color: var(--text-dim); margin-bottom: 8px; }
+    .status-code { font-family: var(--font-hd); font-size: 26px; font-weight: 700; letter-spacing: 3px; transition: color 0.4s, text-shadow 0.4s; }
+    .status-code.on {
+      background: linear-gradient(135deg, var(--violet), var(--magenta));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+      filter: drop-shadow(0 0 12px rgba(247,37,133,0.5));
+    }
+    .status-code.off { color: var(--text-dim); }
+    .status-detail { font-family: var(--font-term); font-size: 9px; color: var(--text-dim); letter-spacing: 1px; margin-top: 8px; }
+
+    /* SIGNAL */
+    .signal-wrap { display: flex; flex-direction: column; gap: 8px; }
+    .signal-bars { display: flex; align-items: flex-end; gap: 4px; height: 30px; }
+    .signal-bars .bar { width: 7px; background: rgba(168,85,247,0.18); border-radius: 2px; transition: background 0.4s; }
+    .signal-bars .bar:nth-child(1){height:30%} .signal-bars .bar:nth-child(2){height:52%}
+    .signal-bars .bar:nth-child(3){height:74%} .signal-bars .bar:nth-child(4){height:100%}
+    .signal-bars.active .bar { background: linear-gradient(to top, var(--violet), var(--magenta)); box-shadow: 0 0 8px rgba(168,85,247,0.6); }
+    .signal-label { font-family: var(--font-term); font-size: 8px; letter-spacing: 2px; color: var(--text-dim); }
+
+    /* OUTPUT LEVEL */
+    .threat-wrap { display: flex; flex-direction: column; gap: 12px; }
+    .threat-bar-outer { height: 8px; background: var(--bg-cell); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+    .threat-fill { height: 100%; width: 15%; border-radius: 4px; transition: width 0.6s ease, background 0.4s; }
+    .threat-fill.on  { width: 85%; background: linear-gradient(90deg, var(--violet), var(--magenta)); box-shadow: 0 0 10px rgba(247,37,133,0.5); }
+    .threat-fill.off { width: 15%; background: rgba(180,140,240,0.3); }
+    .threat-meta { display: flex; justify-content: space-between; align-items: flex-end; }
+    .threat-pct  { font-family: var(--font-hd); font-size: 26px; font-weight: 700; color: var(--text-dim); transition: color 0.4s; }
+    .threat-desc { font-family: var(--font-term); font-size: 8px; letter-spacing: 1.5px; color: var(--text-dim); transition: color 0.4s; text-align: right; }
+
+    /* CONTROLS */
+    .control-wrap { display: flex; flex-direction: column; gap: 16px; }
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between;
+      cursor: pointer; padding: 12px 16px;
+      border: 1px solid var(--border); border-radius: 10px;
+      background: var(--bg-cell); transition: border-color 0.3s, background 0.3s;
+    }
+    .toggle-row:hover { border-color: var(--border-hot); background: rgba(168,85,247,0.05); }
+    .toggle-label { font-family: var(--font-term); font-size: 10px; letter-spacing: 2px; color: var(--text); }
+    .toggle-switch {
+      width: 54px; height: 28px; background: var(--bg);
+      border: 1px solid #6b21a8; border-radius: 14px; position: relative;
+      transition: background 0.3s, border-color 0.3s, box-shadow 0.3s; cursor: pointer;
+    }
+    .toggle-switch.on { background: rgba(168,85,247,0.18); border-color: var(--magenta); box-shadow: 0 0 14px rgba(247,37,133,0.35); }
+    .toggle-knob {
+      position: absolute; top: 4px; left: 4px; width: 18px; height: 18px;
+      border-radius: 50%; background: #6b21a8; transition: transform 0.3s, background 0.3s, box-shadow 0.3s;
+    }
+    .toggle-switch.on .toggle-knob { transform: translateX(26px); background: var(--magenta); box-shadow: 0 0 10px rgba(247,37,133,0.7); }
+
+    .btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn {
+      padding: 12px 0; font-family: var(--font-term); font-size: 11px;
+      letter-spacing: 2px; border-radius: 10px; border: 1px solid;
+      background: var(--bg-cell); cursor: pointer; transition: all 0.22s;
+    }
+    .btn:hover { transform: translateY(-2px); }
+    .btn:active { transform: translateY(0); }
+    .btn-arm  { color: var(--violet); border-color: rgba(168,85,247,0.4); }
+    .btn-arm:hover  { background: rgba(168,85,247,0.12); border-color: var(--violet); box-shadow: 0 0 16px rgba(168,85,247,0.25); }
+    .btn-kill { color: var(--magenta); border-color: rgba(247,37,133,0.35); }
+    .btn-kill:hover { background: rgba(247,37,133,0.1); border-color: var(--magenta); box-shadow: 0 0 16px rgba(247,37,133,0.25); }
+
+    /* SESSION METRICS TABLE */
+    .sys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .sys-item {
+      display: flex; flex-direction: column; gap: 5px;
+      padding: 14px 16px; background: var(--bg-cell);
+      border: 1px solid var(--border); border-radius: 10px;
+      position: relative; overflow: hidden; transition: border-color 0.3s;
+    }
+    .sys-item::after {
+      content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, var(--violet), var(--magenta)); opacity: 0.4;
+    }
+    .sys-item:hover { border-color: rgba(168,85,247,0.45); }
+    .sys-item-key { font-family: var(--font-term); font-size: 8px; letter-spacing: 2.5px; color: var(--text-dim); text-transform: uppercase; }
+    .sys-item-val {
+      font-family: var(--font-hd); font-size: 22px; font-weight: 700; letter-spacing: 2px;
+      background: linear-gradient(135deg, var(--cyan), var(--violet));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+
+    /* NETWORK NODES TABLE */
+    .conn-pipeline {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; margin-bottom: 18px; flex-wrap: wrap;
+    }
+    .conn-node {
+      flex: 1; min-width: 80px;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      padding: 14px 10px; background: var(--bg-cell);
+      border: 1px solid var(--border); border-radius: 10px;
+      font-family: var(--font-term); font-size: 9px; letter-spacing: 1.5px;
+      color: var(--text-dim); transition: border-color 0.3s;
+    }
+    .conn-node:hover { border-color: rgba(168,85,247,0.45); }
+    .conn-arrow { font-size: 14px; color: var(--text-dim); flex-shrink: 0; }
+    .led-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-dim); transition: all 0.4s; }
+    .led-dot.live { background: var(--violet); box-shadow: 0 0 10px var(--violet); animation: dotPulse 1.5s ease-in-out infinite; }
+    .led-dot.err  { background: var(--red); box-shadow: 0 0 10px var(--red); }
+    @keyframes dotPulse {
+      0%,100% { box-shadow: 0 0 5px var(--violet); }
+      50%      { box-shadow: 0 0 14px var(--violet), 0 0 22px rgba(168,85,247,0.4); }
+    }
+    .sweep { height: 3px; background: var(--bg-cell); border-radius: 2px; overflow: hidden; border: 1px solid var(--border); }
+    .sweep-fill {
+      height: 100%; width: 0;
+      background: linear-gradient(to right, transparent, var(--violet), var(--magenta), transparent);
+      animation: sweep 3s ease-in-out infinite;
+    }
+
+    /* ACTIVITY LOG TABLE */
+    .log-table-wrap { border-radius: 10px; border: 1px solid var(--border); overflow: hidden; }
+    .log-table-head {
+      display: grid; grid-template-columns: 90px 52px 1fr;
+      background: linear-gradient(135deg, rgba(168,85,247,0.16), rgba(247,37,133,0.1));
+      border-bottom: 1px solid var(--border); padding: 9px 14px;
+    }
+    .log-th { font-family: var(--font-term); font-size: 8px; letter-spacing: 2px; color: var(--violet); text-transform: uppercase; }
+    .console-box { background: var(--bg-cell); height: 180px; overflow-y: auto; }
+    .console-box::-webkit-scrollbar { width: 4px; }
+    .console-box::-webkit-scrollbar-thumb { background: #6b21a8; border-radius: 4px; }
+    .console-inner { padding: 4px 0; }
+    .log-entry {
+      display: grid; grid-template-columns: 90px 52px 1fr;
+      padding: 5px 14px; font-family: var(--font-term); font-size: 10px;
+      line-height: 1.6; color: var(--text-dim);
+      border-bottom: 1px solid rgba(168,85,247,0.05); transition: background 0.15s;
+    }
+    .log-entry:hover { background: rgba(168,85,247,0.05); }
+    .log-entry:last-child { border-bottom: none; }
+    .log-entry .ts { color: rgba(34,211,238,0.65); font-size: 9.5px; }
+    .log-entry .log-type { font-size: 8px; letter-spacing: 1px; align-self: center; }
+    .log-entry .log-type.type-ok   { color: var(--violet); }
+    .log-entry .log-type.type-err  { color: var(--red); }
+    .log-entry .log-type.type-info { color: var(--text-dim); }
+    .log-entry .log-msg { font-size: 10px; }
+    .log-entry.ok  .log-msg { color: var(--violet); }
+    .log-entry.err .log-msg { color: var(--red); }
+
+    /* BOOT */
+    #bootScreen {
+      position: fixed; inset: 0; z-index: 300; background: var(--bg);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 20px; transition: opacity 0.5s ease;
+    }
+    #bootScreen.gone { opacity: 0; pointer-events: none; }
+    .boot-logo {
+      font-family: var(--font-hd); font-size: 30px; font-weight: 900; letter-spacing: 6px;
+      background: linear-gradient(135deg, var(--violet), var(--magenta));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+      filter: drop-shadow(0 0 20px rgba(168,85,247,0.4));
+    }
+    .boot-bar-outer { width: 240px; height: 4px; background: var(--bg-cell); border: 1px solid var(--border); border-radius: 2px; overflow: hidden; }
+    .boot-bar-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--violet), var(--magenta)); animation: bootLoad 1.6s ease forwards; border-radius: 2px; }
+    .boot-msg { font-family: var(--font-term); font-size: 10px; letter-spacing: 3px; color: var(--text-dim); }
+
+    /* FOOTER */
+    footer {
+      width: 100%; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px;
+      margin-top: 28px; font-family: var(--font-term); font-size: 8.5px;
+      letter-spacing: 2px; color: var(--text-dim);
+      border-top: 1px solid var(--border); padding-top: 14px;
+    }
+
+    @keyframes fadeIn     { from { opacity: 0 } to { opacity: 1 } }
+    @keyframes slideRight { from { opacity: 0; transform: translateX(-14px) } to { opacity: 1; transform: none } }
+    @keyframes reticleSpin { to { transform: rotate(360deg) } }
+    @keyframes sweep      { 0%{width:0;margin-left:0} 50%{width:60%;margin-left:40%} 100%{width:0;margin-left:100%} }
+    @keyframes bootLoad   { 0%{width:0} 100%{width:100%} }
+  </style>
+</head>
+<body>
+
+<div id="bootScreen">
+  <div class="boot-logo">ALABBBBBBBBBBBPINAS</div>
+  <div class="boot-bar-outer"><div class="boot-bar-fill"></div></div>
+  <div class="boot-msg">INITIALIZING CHANNEL...</div>
+</div>
+
+<div class="terminal">
+
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="hex-icon">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z"/></svg>
+      </div>
+      <div>
+        <div class="brand">AlabPinas</div>
+        <div class="brand-sub">ESP32 // IoT CTRL // SUPABASE</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+      <div class="clock" id="liveClock">00:00:00</div>
+    </div>
+  </div>
+
+  <header>
+    <div class="cmd-prefix"></div>
+    <h1>Led Control<em></em></h1>
+  </header>
+
+  <div class="main-layout">
+
+    <!-- ===== LEFT COLUMN: Standby & Power Controls ===== -->
+    <div class="col-left">
+
+      <!-- LED Status / Node Status -->
+      <div class="panel">
+        <div class="panel-tag">NODE STATUS</div>
+        <div class="status-layout">
+          <div class="reticle" id="reticle">
+            <div class="reticle-ring ring1"></div>
+            <div class="reticle-ring ring2"></div>
+            <div class="reticle-core"></div>
+          </div>
+          <div class="status-text">
+            <div class="status-label">CURRENT STATE</div>
+            <div class="status-code off" id="statusCode">STANDBY</div>
+            <div class="status-detail" id="statusDetail">Built-in LED node is INACTIVE</div>
+          </div>
+          <div class="signal-wrap">
+            <div class="signal-bars" id="signalBars">
+              <div class="bar"></div><div class="bar"></div>
+              <div class="bar"></div><div class="bar"></div>
+            </div>
+            <div class="signal-label" id="signalLabel">NO SIGNAL</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Output Level -->
+      <div class="panel">
+        <div class="panel-tag">OUTPUT LEVEL</div>
+        <div class="threat-wrap">
+          <div class="threat-bar-outer">
+            <div class="threat-fill off" id="threatFill"></div>
+          </div>
+          <div class="threat-meta">
+            <div class="threat-pct" id="threatPct">15%</div>
+            <div class="threat-desc" id="threatDesc">STANDBY — LED INACTIVE</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Power Controls / Command Interface -->
+      <div class="panel">
+        <div class="panel-tag">COMMAND INTERFACE</div>
+        <div class="control-wrap">
+          <div class="toggle-row" onclick="handleToggle()">
+            <span class="toggle-label">LED POWER</span>
+            <div class="toggle-switch" id="toggleSw"><div class="toggle-knob"></div></div>
+          </div>
+          <div class="btn-grid">
+            <button class="btn btn-arm"  onclick="setLed(true)">▶ ACTIVATE</button>
+            <button class="btn btn-kill" onclick="setLed(false)">■ KILL</button>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /col-left -->
+
+    <!-- ===== RIGHT COLUMN: Tables ===== -->
+    <div class="col-right">
+
+      <!-- Session Metrics Table -->
+      <div class="panel">
+        <div class="panel-tag">SESSION METRICS</div>
+        <div class="sys-grid">
+          <div class="sys-item">
+            <span class="sys-item-key">Polls</span>
+            <span class="sys-item-val" id="statPoll">000</span>
+          </div>
+          <div class="sys-item">
+            <span class="sys-item-key">Commands</span>
+            <span class="sys-item-val" id="statToggle">000</span>
+          </div>
+          <div class="sys-item" style="grid-column:1/-1;">
+            <span class="sys-item-key">Uptime</span>
+            <span class="sys-item-val" id="statUptime">0s</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Network Nodes Table -->
+      <div class="panel">
+        <div class="panel-tag">NETWORK NODES</div>
+        <div class="conn-pipeline">
+          <div class="conn-node">
+            <div class="led-dot" id="dotSupabase"></div>
+            SUPABASE-DB
+          </div>
+          <div class="conn-arrow">→</div>
+          <div class="conn-node">
+            <div class="led-dot live"></div>
+            DASHBOARD
+          </div>
+          <div class="conn-arrow">→</div>
+          <div class="conn-node">
+            <div class="led-dot" id="dotSync"></div>
+            <span id="syncText">SYNCING...</span>
+          </div>
+        </div>
+        <div class="sweep"><div class="sweep-fill"></div></div>
+      </div>
+
+      <!-- Activity Log Table -->
+      <div class="panel">
+        <div class="panel-tag">ACTIVITY LOG</div>
+        <div class="log-table-wrap">
+          <div class="log-table-head">
+            <div class="log-th">Timestamp</div>
+            <div class="log-th">Type</div>
+            <div class="log-th">Message</div>
+          </div>
+          <div class="console-box">
+            <div class="console-inner" id="logContainer">
+              <div class="log-entry">
+                <span class="ts">[BOOT]</span>
+                <span class="log-type type-info">INFO</span>
+                <span class="log-msg">SecureNode terminal loaded.</span>
+              </div>
+              <div class="log-entry">
+                <span class="ts">[INIT]</span>
+                <span class="log-type type-info">INFO</span>
+                <span class="log-msg">Establishing Supabase connection...</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /col-right -->
+
+  </div><!-- /main-layout -->
+
+  <footer>
+    <span>ESP32 // SUPABASE BACKEND // ESP-IDF</span>
+    <span>AUTO-REFRESH: 3000ms</span>
+    <span id="footerStatus">STATUS: INIT</span>
+  </footer>
+
+</div>
+
+<script>
+  const SUPABASE_URL = "https://hlrzputzryknqgsodezs.supabase.co";
+  const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhscnpwdXR6cnlrbnFnc29kZXpzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU0ODM4NDMsImV4cCI6MjA5MTA1OTg0M30.6DnoZbkRDb1zypdCWXARYdnNBU4nZMF6o9Oy9-Jh3uY";
+  const TABLE   = "device_control";
+  const POLL_MS = 3000;
+
+  let currentStatus = false, isUpdating = false, pollCount = 0, toggleCount = 0;
+  let startTime = Date.now();
+
+  const reticle    = document.getElementById('reticle');
+  const statusCode = document.getElementById('statusCode');
+  const statusDet  = document.getElementById('statusDetail');
+  const toggleSw   = document.getElementById('toggleSw');
+  const logCont    = document.getElementById('logContainer');
+  const dotSupa    = document.getElementById('dotSupabase');
+  const dotSync    = document.getElementById('dotSync');
+  const syncTxt    = document.getElementById('syncText');
+  const sigBars    = document.getElementById('signalBars');
+  const sigLabel   = document.getElementById('signalLabel');
+  const threatFill = document.getElementById('threatFill');
+  const threatPct  = document.getElementById('threatPct');
+  const threatDesc = document.getElementById('threatDesc');
+
+  function tickClock() {
+    document.getElementById('liveClock').textContent =
+      new Date().toLocaleTimeString('en-US', { hour12: false });
+  }
+  setInterval(tickClock, 1000); tickClock();
+
+  const hdrs = () => ({
+    "apikey": SUPABASE_KEY, "Authorization": `Bearer ${SUPABASE_KEY}`,
+    "Content-Type": "application/json", "Prefer": "return=minimal"
+  });
+
+  function ts() { return new Date().toLocaleTimeString('en-US', { hour12: false }); }
+
+  function addLog(msg, type = '') {
+    const el = document.createElement('div');
+    el.className = 'log-entry ' + type;
+    const typeLabel = type === 'ok' ? 'OK' : type === 'err' ? 'ERR' : 'INFO';
+    const typeClass = type === 'ok' ? 'type-ok' : type === 'err' ? 'type-err' : 'type-info';
+    el.innerHTML = `<span class="ts">[${ts()}]</span><span class="log-type ${typeClass}">${typeLabel}</span><span class="log-msg">${msg}</span>`;
+    logCont.appendChild(el);
+    logCont.parentElement.scrollTop = logCont.parentElement.scrollHeight;
+    while (logCont.children.length > 30) logCont.removeChild(logCont.firstChild);
+  }
+
+  function updateUI(status) {
+    currentStatus = status;
+    if (status) {
+      reticle.classList.add('on');
+      statusCode.textContent = 'ONLINE'; statusCode.className = 'status-code on';
+      statusDet.textContent  = 'Built-in LED node is ACTIVE';
+      toggleSw.classList.add('on');
+      sigBars.classList.add('active'); sigLabel.textContent = 'SIGNAL OK';
+      threatFill.className   = 'threat-fill on';
+      threatPct.textContent  = '85%'; threatPct.style.color = 'var(--violet)';
+      threatDesc.textContent = 'ACTIVE — LED NODE BROADCASTING'; threatDesc.style.color = 'var(--violet)';
+      document.getElementById('footerStatus').textContent = 'STATUS: ARMED';
+    } else {
+      reticle.classList.remove('on');
+      statusCode.textContent = 'STANDBY'; statusCode.className = 'status-code off';
+      statusDet.textContent  = 'Built-in LED node is INACTIVE';
+      toggleSw.classList.remove('on');
+      sigBars.classList.remove('active'); sigLabel.textContent = 'NO SIGNAL';
+      threatFill.className   = 'threat-fill off';
+      threatPct.textContent  = '15%'; threatPct.style.color = 'var(--text-dim)';
+      threatDesc.textContent = 'STANDBY — LED INACTIVE'; threatDesc.style.color = 'var(--text-dim)';
+      document.getElementById('footerStatus').textContent = 'STATUS: STANDBY';
+    }
+  }
+
+  function updateStats() {
+    document.getElementById('statPoll').textContent   = String(pollCount).padStart(3,'0');
+    document.getElementById('statToggle').textContent = String(toggleCount).padStart(3,'0');
+    const e = Math.floor((Date.now() - startTime) / 1000);
+    document.getElementById('statUptime').textContent = e >= 60 ? `${Math.floor(e/60)}m ${e%60}s` : `${e}s`;
+  }
+
+  async function fetchStatus() {
+    dotSync.className = 'led-dot'; syncTxt.textContent = 'POLLING...';
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/${TABLE}?id=eq.1&select=led_status`, { headers: hdrs() });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const d = await r.json();
+      const status = d[0]?.led_status ?? false;
+      pollCount++; updateUI(status); updateStats();
+      dotSupa.className = 'led-dot live'; dotSync.className = 'led-dot live';
+      syncTxt.textContent = `SYNCED ${ts()}`;
+    } catch (e) {
+      dotSync.className = 'led-dot err'; dotSupa.className = 'led-dot err';
+      syncTxt.textContent = 'LINK FAILURE';
+      addLog(`Fetch failed: ${e.message}`, 'err');
+    }
+  }
+
+  async function setLed(val) {
+    if (isUpdating) return; isUpdating = true;
+    addLog(`CMD → led_status = ${val ? 'TRUE' : 'FALSE'}`);
+    try {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/${TABLE}?id=eq.1`,
+        { method: 'PATCH', headers: hdrs(), body: JSON.stringify({ led_status: val }) });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      toggleCount++; updateUI(val); updateStats();
+      addLog(`ACK → LED ${val ? 'ACTIVATED' : 'TERMINATED'} ✓`, 'ok');
+    } catch (e) {
+      addLog(`Command failed: ${e.message}`, 'err');
+    } finally { isUpdating = false; }
+  }
+
+  function handleToggle() { setLed(!currentStatus); }
+
+  async function init() {
+    addLog('Handshake with Supabase endpoint...');
+    await fetchStatus();
+    addLog('Connection established. Polling active.', 'ok');
+    document.getElementById('bootScreen').classList.add('gone');
+    setInterval(fetchStatus, POLL_MS);
+    setInterval(updateStats, 1000);
+  }
+
+  init();
+</script>
+</body>
+</html>
